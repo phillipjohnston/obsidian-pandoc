@@ -67,6 +67,14 @@ function normalizeCodeBlockClasses(body: HTMLElement): void {
         if (code && code.className) {
             code.className = code.className.replace(/\s+is-loaded$/, '').trim();
         }
+        // Obsidian only puts the language class on <pre> when it highlights
+        // the language; unknown ones (wordpress, shortcode, ...) render as
+        // <pre><code class="language-X">.  The string transforms match on
+        // <pre class="language-X">, so copy the class up when it's missing.
+        const lang = code?.className.match(/(?:^|\s)(language-[\w-]+)/)?.[1];
+        if (lang && !pre.classList.contains(lang)) {
+            pre.className = pre.className ? `${lang} ${pre.className}` : lang;
+        }
     });
 }
 
@@ -347,7 +355,7 @@ export function validateWordPressHTML(html: string): string[] {
         warnings.push(`${doubled.length} double-encoded entities (e.g. ${sample})`);
     }
 
-    const unconverted = html.match(/<pre class="language-(?:wordpress|shortcode|reusable-block)\b/g);
+    const unconverted = html.match(/<(?:pre|code) class="language-(?:wordpress|shortcode|reusable-block)\b/g);
     if (unconverted) {
         warnings.push(`${unconverted.length} WordPress code fence(s) were not converted and will render as code`);
     }
