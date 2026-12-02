@@ -34,7 +34,7 @@ export default async function render (plugin: PandocPlugin, markdown: string,
     const component = new Component();
 
     try {
-        await MarkdownRenderer.renderMarkdown(markdown, wrapper, path.dirname(inputFile), component);
+        await MarkdownRenderer.renderMarkdown(normalizeCommentMarkers(markdown), wrapper, path.dirname(inputFile), component);
     } catch (e) {
         // A third-party plugin's post-processor threw during renderMarkdown.
         // Log and continue — the HTML rendered so far is still usable.
@@ -56,6 +56,24 @@ export default async function render (plugin: PandocPlugin, markdown: string,
     }
 
     return { html, metadata };
+}
+
+// The editor and reading view hide "%%%"-delimited block comments, but
+// MarkdownRenderer.renderMarkdown (used for export) doesn't treat a line of
+// three or more % as a comment delimiter, so those comments leak into exports.
+// Rewrite such lines to "%%" before rendering, leaving fenced code untouched.
+function normalizeCommentMarkers(markdown: string): string {
+    let fence: string | null = null;
+    return markdown.split('\n').map(line => {
+        const f = line.match(/^\s*(`{3,}|~{3,})/);
+        if (f) {
+            if (fence === null) fence = f[1];
+            else if (f[1][0] === fence[0] && f[1].length >= fence.length) fence = null;
+            return line;
+        }
+        if (fence === null && /^\s*%{3,}\s*$/.test(line)) return '%%';
+        return line;
+    }).join('\n');
 }
 
 // Takes any file path like '/home/oliver/zettelkasten/Obsidian.md' and
