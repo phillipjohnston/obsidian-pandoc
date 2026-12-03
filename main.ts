@@ -75,6 +75,20 @@ export default class PandocPlugin extends Plugin {
             });
 
             this.addCommand({
+                id: 'pandoc-stage-' + capturedProfile.id,
+                name: 'Stage for ' + capturedProfile.name + ' (no commit)',
+                checkCallback: (checking: boolean) => {
+                    if (!this.app.workspace.activeLeaf) return false;
+                    const file = this.getCurrentFile();
+                    if (!file) return false;
+                    if (!checking) {
+                        this.startPublish(file, capturedProfile, true);
+                    }
+                    return true;
+                }
+            });
+
+            this.addCommand({
                 id: 'pandoc-copy-' + capturedProfile.id,
                 name: 'Copy to clipboard for ' + capturedProfile.name,
                 checkCallback: (checking: boolean) => {
@@ -90,12 +104,14 @@ export default class PandocPlugin extends Plugin {
         }
     }
 
-    async startPublish(inputFile: string, profile: PublicationProfile) {
+    async startPublish(inputFile: string, profile: PublicationProfile, stageOnly = false) {
         const markdown = (this.app.workspace.activeLeaf.view as any).data;
-        new Notice(`Publishing to ${profile.name}...`);
+        new Notice(`${stageOnly ? 'Staging' : 'Publishing'} for ${profile.name}...`);
         try {
-            await publishNote(this, inputFile, markdown, profile);
-            new Notice(`Successfully published to ${profile.name}`);
+            await publishNote(this, inputFile, markdown, profile, { stageOnly });
+            new Notice(stageOnly
+                ? `Staged in ${profile.name} repo (not committed)`
+                : `Successfully published to ${profile.name}`);
         } catch (e) {
             new Notice('Publish failed: ' + e.toString(), 15000);
             console.error(e);

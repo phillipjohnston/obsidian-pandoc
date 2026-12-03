@@ -201,7 +201,8 @@ export async function publishNote(
     plugin: PandocPlugin,
     inputFile: string,
     markdown: string,
-    profile: PublicationProfile
+    profile: PublicationProfile,
+    options: { stageOnly?: boolean } = {}
 ): Promise<void> {
 
     // 1–7. Render HTML and run all transforms
@@ -250,8 +251,15 @@ export async function publishNote(
     await fs.promises.mkdir(path.dirname(outputFile), { recursive: true });
     await fs.promises.writeFile(outputFile, outputContent, 'utf8');
 
-    // 14. Git commit (opens Sublime Text for review) and push
+    // 14. Stage. In stage-only mode, stop here: the commit (and push) is made
+    // by hand later, usually batching several staged notes into one commit.
     await spawnGit(['add', filepath], repoDir);
+    if (options.stageOnly) {
+        await markSourcePublished(plugin, inputFile, markdown);
+        return;
+    }
+
+    // Commit (opens Sublime Text for review) and push
     if (!await sublimeIsAvailable()) {
         new Notice(
             `Publish: file written and staged in ${repoDir}, but Sublime Text was not found at ${SUBLIME_PATH}. ` +
@@ -264,6 +272,10 @@ export async function publishNote(
     await spawnGit(['push'], repoDir);
 
     // 15. Update source note front matter
+    await markSourcePublished(plugin, inputFile, markdown);
+}
+
+async function markSourcePublished(plugin: PandocPlugin, inputFile: string, markdown: string): Promise<void> {
     const today = new Date();
     const dateStr = today.getFullYear().toString()
         + String(today.getMonth() + 1).padStart(2, '0')
