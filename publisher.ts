@@ -180,7 +180,8 @@ async function renderAndTransform(
         }
     }
 
-    return html;
+    // Leading/trailing whitespace is a rendering artifact, never content
+    return html.trim();
 }
 
 // ── Clipboard copy function ───────────────────────────────────────────────────
@@ -244,8 +245,8 @@ export async function publishNote(
     }
 
     const outputContent = existingFrontMatterBlock
-        ? existingFrontMatterBlock + '\n' + html.trimStart()
-        : html.trimStart();
+        ? existingFrontMatterBlock + '\n' + html + '\n'
+        : html + '\n';
 
     // 13. Write output file
     await fs.promises.mkdir(path.dirname(outputFile), { recursive: true });
