@@ -263,6 +263,9 @@ async function postProcessRenderedHTML(plugin: PandocPlugin, inputFile: string, 
     // Fix <a href="app://obsidian.md/markdown_file_without_extension">
     const prefix = 'app://obsidian.md/';
     for (let a of Array.from(wrapper.querySelectorAll('a'))) {
+        // Same-page fragment links (footnotes, #heading) resolve against
+        // app://obsidian.md/ too; leave them as bare fragments.
+        if ((a.getAttribute('href') || '').startsWith('#')) continue;
         if (!a.href.startsWith(prefix)) continue;
         // This is now an internal link (wikilink)
         if (settings.linkStrippingBehaviour === 'link' || outputFormat === 'html') {
