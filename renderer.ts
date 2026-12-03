@@ -61,19 +61,31 @@ export default async function render (plugin: PandocPlugin, markdown: string,
 // The editor and reading view hide "%%%"-delimited block comments, but
 // MarkdownRenderer.renderMarkdown (used for export) doesn't treat a line of
 // three or more % as a comment delimiter, so those comments leak into exports.
-// Rewrite such lines to "%%" before rendering, leaving fenced code untouched.
+// Drop each %%%-delimited block (delimiters included) before rendering, leaving
+// fenced code untouched. The block is removed rather than rewritten to "%%"
+// because "%%" comments don't nest: an inline %%[[Note]]%% inside the block
+// would close it early and leak the rest. An unclosed block runs to the end
+// of the note, matching how the editor hides it.
 function normalizeCommentMarkers(markdown: string): string {
     let fence: string | null = null;
-    return markdown.split('\n').map(line => {
+    let inComment = false;
+    const out: string[] = [];
+    for (const line of markdown.split('\n')) {
+        if (inComment) {
+            if (/^\s*%{3,}\s*$/.test(line)) inComment = false;
+            continue;
+        }
         const f = line.match(/^\s*(`{3,}|~{3,})/);
         if (f) {
             if (fence === null) fence = f[1];
             else if (f[1][0] === fence[0] && f[1].length >= fence.length) fence = null;
-            return line;
+        } else if (fence === null && /^\s*%{3,}\s*$/.test(line)) {
+            inComment = true;
+            continue;
         }
-        if (fence === null && /^\s*%{3,}\s*$/.test(line)) return '%%';
-        return line;
-    }).join('\n');
+        out.push(line);
+    }
+    return out.join('\n');
 }
 
 // Takes any file path like '/home/oliver/zettelkasten/Obsidian.md' and
