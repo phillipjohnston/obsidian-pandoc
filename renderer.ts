@@ -293,8 +293,9 @@ async function postProcessRenderedHTML(plugin: PandocPlugin, inputFile: string, 
         Array.from(wrapper.querySelectorAll('.frontmatter, .frontmatter-container'))
             .forEach(el => wrapper.removeChild(el));
     }
-    // Fix Mermaid.js diagrams
-    for (let svg of Array.from(wrapper.querySelectorAll('svg'))) {
+    // Fix Mermaid.js diagrams. Scoped to .mermaid containers: other SVGs (callout
+    // icons, inline images) must not get the arrowhead marker or injected CSS.
+    for (let svg of Array.from(wrapper.querySelectorAll('.mermaid svg'))) {
         // Insert the CSS variables as a CSS string (even if the user doesn't want CSS injected; Mermaid diagrams look terrible otherwise)
         // TODO: it injects light theme CSS, do we want this?
         let style: HTMLStyleElement = svg.querySelector('style') || svg.appendChild(document.createElement('style'));
