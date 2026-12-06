@@ -130,6 +130,12 @@ async function renderAndTransform(
     const container = document.createElement('div');
     container.innerHTML = bodyHTML;
 
+    // Callout metadata (`> [!note|keep]`, `|sidenote`) only steers vault
+    // tooling (`inv callouts.to-footnotes`); it has no meaning on the site.
+    // Obsidian emits the attribute on every callout, empty or not.
+    container.querySelectorAll('[data-callout-metadata]')
+        .forEach(el => el.removeAttribute('data-callout-metadata'));
+
     // 4. Run enabled DOM transforms in registry order
     const enabledIds = new Set(profile.enabledTransforms);
     for (const transform of TRANSFORM_REGISTRY) {
@@ -180,8 +186,40 @@ async function renderAndTransform(
         }
     }
 
+    // 9. `[^]` is the anchor placeholder for `inv callouts.to-footnotes`; if it
+    // survives to publish, the callout wasn't converted and the page shows a
+    // literal "[^]".
+    const placeholderLines = findFootnotePlaceholders(markdown);
+    if (placeholderLines.length) {
+        const where = placeholderLines.slice(0, 5).join(', ') +
+            (placeholderLines.length > 5 ? ', …' : '');
+        console.warn(`Pandoc plugin: unconverted [^] placeholder(s) at line(s) ${placeholderLines.join(', ')}`);
+        new Notice(
+            `Note contains ${placeholderLines.length} unconverted [^] placeholder(s) (line ${where}).\n` +
+            `Run \`inv callouts.to-footnotes\` before publishing.`,
+            30000
+        );
+    }
+
     // Leading/trailing whitespace is a rendering artifact, never content
     return html.trim();
+}
+
+/** 1-based line numbers of `[^]` outside fenced code and inline code spans. */
+function findFootnotePlaceholders(markdown: string): number[] {
+    const hits: number[] = [];
+    let fence: string | null = null;
+    markdown.split('\n').forEach((line, i) => {
+        const m = line.match(/^\s*(`{3,}|~{3,})/);
+        if (m) {
+            if (fence === null) fence = m[1];
+            else if (m[1][0] === fence[0] && m[1].length >= fence.length) fence = null;
+            return;
+        }
+        if (fence !== null) return;
+        if (line.replace(/(`+)[\s\S]*?\1/g, '').includes('[^]')) hits.push(i + 1);
+    });
+    return hits;
 }
 
 // ── Clipboard copy function ───────────────────────────────────────────────────
