@@ -59,7 +59,7 @@ The plugin has eight main modules with clear separation of concerns:
 
 ## Batch Staging
 
-- One command per profile, "Stage or publish notes for <profile>…", opens a fuzzy picker of scopes: All pending, Git-modified (ignores the pending flag), and each `Repo:` / `Project:` / `Folder:` with pending notes, with counts. Type to narrow (e.g. "repo ea").
+- One command per profile, "Bulk stage or publish for <profile>…", opens a fuzzy picker of scopes: All pending, Git-modified (ignores the pending flag), and each `Repo:` / `Project:` / `Folder:` with pending notes, with counts. Type to narrow (e.g. "repo ea").
 - File explorer: right-click a note → Stage / Publish (no confirmation); a folder → its pending notes; a multi-selection → the selected notes (folders in the selection contribute their pending notes).
 - Every UI batch ends in a confirmation dialog listing notes and repos, with Stage and Publish (commit + push) buttons.
 - Scripts: `obsidian://pandoc-stage?profile=<id>&…` with `repo=`, `project=`, `folder=`, `pending=1`, `git-modified=1`, `files=` (newline/comma-separated vault paths), or `list=` (absolute path to a file of vault paths); `publish=1` commits and pushes. No confirmation dialog on this path.

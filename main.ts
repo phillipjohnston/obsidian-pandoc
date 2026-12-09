@@ -130,7 +130,7 @@ export default class PandocPlugin extends Plugin {
         for (const profile of this.settings.publication.profiles) {
             this.addCommand({
                 id: 'pandoc-batch-' + profile.id,
-                name: `Stage or publish notes for ${profile.name}…`,
+                name: `Bulk stage or publish for ${profile.name}…`,
                 callback: () => this.openBatchPicker(profile),
             });
         }
