@@ -115,7 +115,8 @@ export default class PandocPlugin extends Plugin {
     async startPublish(file: TFile, profile: PublicationProfile, stageOnly = false) {
         new Notice(`${stageOnly ? 'Staging' : 'Publishing'} ${file.basename} for ${profile.name}...`);
         try {
-            await publishNote(this, file, profile, { stageOnly });
+            // false: staged but not committed; commitAndPush already explained why
+            if (!await publishNote(this, file, profile, { stageOnly })) return;
             new Notice(stageOnly
                 ? `Staged in ${profile.name} repo (not committed)`
                 : `Successfully published to ${profile.name}`);

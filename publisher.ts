@@ -351,7 +351,7 @@ export async function publishNote(
     file: TFile,
     profile: PublicationProfile,
     options: { stageOnly?: boolean } = {}
-): Promise<void> {
+): Promise<boolean> {
     const markdown = await readNoteMarkdown(plugin, file);
     const target = await resolveTarget(markdown, profile);
 
@@ -360,9 +360,11 @@ export async function publishNote(
 
     // In stage-only mode, stop here: the commit (and push) is made by hand
     // later, usually batching several staged notes into one commit.
-    if (!options.stageOnly && !await commitAndPush(target.repoDir)) return;
+    // Returns false if publish stopped after staging (no Sublime to commit with).
+    if (!options.stageOnly && !await commitAndPush(target.repoDir)) return false;
 
     await markSourcePublished(plugin, file);
+    return true;
 }
 
 // ── Batch publication ─────────────────────────────────────────────────────────
