@@ -18,7 +18,7 @@ There are no lint or test commands. The build output is `main.js` (CommonJS bund
 
 ## Architecture
 
-The plugin has seven main modules with clear separation of concerns:
+The plugin has eight main modules with clear separation of concerns:
 
 **`main.ts`** — Plugin entry point. Extends Obsidian's `Plugin` class, registers command palette entries for each export format and publication profile, checks system dependencies (`pandoc`, `pdflatex` via `lookpath`), and orchestrates the export and publish flows.
 
@@ -34,7 +34,9 @@ The plugin has seven main modules with clear separation of concerns:
 - **DOM phase** (14 transforms): operate on a re-parsed `HTMLElement` before serialization — strip `dir="auto"`, external link attributes, admonition SVG icons, syntax highlighting spans, copy-code buttons; normalize code block classes and heading IDs; convert Orbit flashcard blocks and collapsible blocks; remove doubled paragraphs, admonition styles, tooltip attributes, aria labels.
 - **String phase** (3 transforms): handle WordPress block comment syntax (`<!-- wp:... -->`) which doesn't survive DOM round-trips — converts `language-shortcode`, `language-reusable-block`, and `language-wordpress` pre/code blocks to raw WordPress HTML.
 
-**`publisher.ts`** — Orchestrates the publication pipeline that replaces the Opub Alfred script: calls `render()`, extracts body HTML, applies DOM then string transforms, loads optional `custom-transforms.js`, reads `repo` and `file` from note front matter, git-pulls the target repo, writes the output file (with YAML front matter prepended), git-commits and pushes, then updates `needs-published-update` and `last-published-date` in the source note via `vault.modify()`.
+**`publisher.ts`** — Orchestrates the publication pipeline that replaces the Opub Alfred script: reads the note via `vault.read()` (saving it first if open, so it need not be the active note), calls `render()`, extracts body HTML, applies DOM then string transforms, loads optional `custom-transforms.js`, reads `repo` and `file` from note front matter, git-pulls the target repo, writes the output file (keeping the repo file's YAML front matter), git-adds, optionally commits and pushes, then updates `needs-published-update` and `last-published-date` in the source note via `vault.process()`. `publishNote()` handles one note; single-note pulls are skipped if the repo was pulled in the last 10 minutes. `publishBatch()` pulls each repo once, stages every note, and (in publish mode) makes one commit + push per repo; per-note failures are collected, not fatal.
+
+**`selection.ts`** — Chooses notes for batch operations: publishable (`repo` + `file` set), pending (`needs-published-update: true`), filtered by repo, `project` (scalar or list), folder tree, or the vault's git working tree (`git status`). Also the repo/project/folder picker and batch confirmation modals.
 
 ## Export Flow
 
@@ -53,6 +55,16 @@ The plugin has seven main modules with clear separation of concerns:
 6. Front matter fields `repo` and `file` are read from the note to determine the output path
 7. `git pull` → write file (YAML front matter + HTML body) → `git add/commit/push`
 8. Source note `needs-published-update` and `last-published-date` fields are updated
+
+## Batch Staging
+
+- Commands (per profile): stage all pending; stage pending by repo / project / folder (picker); stage git-modified notes (ignores the pending flag).
+- File explorer: right-click a note → Stage/Publish; a folder → stage its pending notes; a multi-selection → stage/publish the selected notes (folders in the selection contribute their pending notes). The multi-select `files-menu` event is registered untyped because the pinned `obsidian` typings predate it.
+- Scripts: `obsidian://pandoc-stage?profile=<id>&…` with `repo=`, `project=`, `folder=`, `pending=1`, `git-modified=1`, `files=` (newline/comma-separated vault paths), or `list=` (absolute path to a file of vault paths); `publish=1` commits and pushes. No confirmation dialog on this path.
+
+## Type Checking
+
+`tsc` from the pinned TypeScript 4.4 can't parse the installed `@types/node` and silently reports nothing for project files. Use `npx -p typescript@5.4 tsc --noEmit --skipLibCheck -p .`; the one baseline error is in `renderer.ts` (SVG `Element` cast).
 
 ## Key Patterns
 
