@@ -19,7 +19,7 @@ There are no lint or test commands; run `npm run typecheck` after changes. The b
 
 ## Architecture
 
-The plugin has eight main modules with clear separation of concerns:
+The plugin has nine main modules with clear separation of concerns:
 
 **`main.ts`** — Plugin entry point. Extends Obsidian's `Plugin` class, registers command palette entries for each export format and publication profile, checks system dependencies (`pandoc`, `pdflatex` via `lookpath`), and orchestrates the export and publish flows.
 
@@ -38,6 +38,8 @@ The plugin has eight main modules with clear separation of concerns:
 **`publisher.ts`** — Orchestrates the publication pipeline that replaces the Opub Alfred script: reads the note via `vault.read()` (saving it first if open, so it need not be the active note), calls `render()`, extracts body HTML, applies DOM then string transforms, loads optional `custom-transforms.js`, reads `repo` and `file` from note front matter, git-pulls the target repo, writes the output file (keeping the repo file's YAML front matter), git-adds, optionally commits and pushes, then updates `needs-published-update` and `last-published-date` in the source note via `vault.process()`. `publishNote()` handles one note; single-note pulls are skipped if the repo was pulled in the last 10 minutes. `publishBatch()` pulls each repo once, stages every note, and (in publish mode) makes one commit + push per repo; per-note failures are collected, not fatal.
 
 **`selection.ts`** — Chooses notes for batch operations: publishable (`repo` + `file` set), pending (`needs-published-update: true`), filtered by repo, `project` (scalar or list), folder tree, or the vault's git working tree (`git status`). Also the repo/project/folder picker and batch confirmation modals.
+
+**`report.ts`** — After a successful stage/publish (single, bulk, or URI), merges the notes into a `### Updated Files` section of today's daily note (path/format/template from `.obsidian/daily-notes.json`; created from the template if missing). Nested list: repo → category → `[Title](url)%%[[Note]]%%`, sorted. Existing entries are re-parsed and the section regenerated, keeping any trailing annotation after the `%%` link. Report failures never fail the publish.
 
 ## Export Flow
 

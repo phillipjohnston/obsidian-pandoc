@@ -20,6 +20,7 @@ import render from './renderer';
 import PandocPluginSettingTab from './settings';
 import { PandocPluginSettings, DEFAULT_SETTINGS, replaceFileExtension, PublicationProfile } from './global';
 import { publishNote, publishBatch, copyNoteToClipboard, BatchResult } from './publisher';
+import { recordUpdatedFiles } from './report';
 import {
     NoteFilter, GroupKey, selectNotes, tally, gitModifiedNotes, pendingInFolder, isPublishable,
     BatchScope, BatchScopeModal, ConfirmBatchModal,
@@ -118,6 +119,7 @@ export default class PandocPlugin extends Plugin {
             new Notice(stageOnly
                 ? `Staged in ${profile.name} repo (not committed)`
                 : `Successfully published to ${profile.name}`);
+            await this.reportUpdatedFiles([file]);
         } catch (e) {
             new Notice('Publish failed: ' + e.toString(), 15000);
             console.error(e);
@@ -277,6 +279,16 @@ export default class PandocPlugin extends Plugin {
             stageOnly => this.runBatch(files, profile, stageOnly)).open();
     }
 
+    /** Log updated notes to today's daily note; never fails the publish itself. */
+    async reportUpdatedFiles(files: TFile[]) {
+        try {
+            await recordUpdatedFiles(this.app, files);
+        } catch (e) {
+            new Notice('Could not update the daily note: ' + e.toString(), 15000);
+            console.error(e);
+        }
+    }
+
     async runBatch(files: TFile[], profile: PublicationProfile, stageOnly: boolean): Promise<BatchResult | undefined> {
         const progress = new Notice(`${stageOnly ? 'Staging' : 'Publishing'} ${files.length} note(s)…`, 0);
         try {
@@ -285,6 +297,7 @@ export default class PandocPlugin extends Plugin {
                 onProgress: msg => progress.setMessage(msg),
             });
             progress.hide();
+            await this.reportUpdatedFiles(stageOnly ? result.staged : result.published);
 
             const lines = [stageOnly
                 ? `Staged ${result.staged.length}/${files.length} note(s) for ${profile.name} (not committed)`
