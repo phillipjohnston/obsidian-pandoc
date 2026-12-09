@@ -12,9 +12,10 @@ This is a personal fork of an abandoned Obsidian Pandoc export plugin. It adds c
 npm install          # Install dependencies
 npm run dev          # Development build with esbuild watch mode
 npm run build        # Production build (no sourcemaps)
+npm run typecheck    # tsc type check (esbuild does not type check)
 ```
 
-There are no lint or test commands. The build output is `main.js` (CommonJS bundle consumed by Obsidian).
+There are no lint or test commands; run `npm run typecheck` after changes. The build output is `main.js` (CommonJS bundle consumed by Obsidian).
 
 ## Architecture
 
@@ -58,13 +59,14 @@ The plugin has eight main modules with clear separation of concerns:
 
 ## Batch Staging
 
-- Commands (per profile): stage all pending; stage pending by repo / project / folder (picker); stage git-modified notes (ignores the pending flag).
-- File explorer: right-click a note → Stage/Publish; a folder → stage its pending notes; a multi-selection → stage/publish the selected notes (folders in the selection contribute their pending notes). The multi-select `files-menu` event is registered untyped because the pinned `obsidian` typings predate it.
+- One command per profile, "Stage or publish notes for <profile>…", opens a fuzzy picker of scopes: All pending, Git-modified (ignores the pending flag), and each `Repo:` / `Project:` / `Folder:` with pending notes, with counts. Type to narrow (e.g. "repo ea").
+- File explorer: right-click a note → Stage / Publish (no confirmation); a folder → its pending notes; a multi-selection → the selected notes (folders in the selection contribute their pending notes).
+- Every UI batch ends in a confirmation dialog listing notes and repos, with Stage and Publish (commit + push) buttons.
 - Scripts: `obsidian://pandoc-stage?profile=<id>&…` with `repo=`, `project=`, `folder=`, `pending=1`, `git-modified=1`, `files=` (newline/comma-separated vault paths), or `list=` (absolute path to a file of vault paths); `publish=1` commits and pushes. No confirmation dialog on this path.
 
 ## Type Checking
 
-`tsc` from the pinned TypeScript 4.4 can't parse the installed `@types/node` and silently reports nothing for project files. Use `npx -p typescript@5.4 tsc --noEmit --skipLibCheck -p .`; the one baseline error is in `renderer.ts` (SVG `Element` cast).
+`npm run typecheck` (tsconfig sets `noEmit` and `skipLibCheck`; esbuild does the actual build). It should be clean.
 
 ## Key Patterns
 

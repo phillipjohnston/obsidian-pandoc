@@ -240,10 +240,15 @@ async function postProcessRenderedHTML(plugin: PandocPlugin, inputFile: string, 
                             let end_pos = subpath_result.next ? subpath_result.next.position.start.offset : markdown.length
                             markdown = markdown.substring(subpath_result.current.position.end.offset, end_pos);
                         }
-                        else
+                        else if(subpath_result.type === "block")
                         {
                             // Grab the whole block without excluding titles
                             markdown = markdown.substring(subpath_result.block.position.start.offset, subpath_result.block.position.end.offset);
+                        }
+                        else
+                        {
+                            // Footnote (or any future subpath type): use the generic range
+                            markdown = markdown.substring(subpath_result.start.offset, subpath_result.end ? subpath_result.end.offset : markdown.length);
                         }
 
                     }
@@ -310,7 +315,7 @@ async function postProcessRenderedHTML(plugin: PandocPlugin, inputFile: string, 
     }
     // Fix Mermaid.js diagrams. Scoped to .mermaid containers: other SVGs (callout
     // icons, inline images) must not get the arrowhead marker or injected CSS.
-    for (let svg of Array.from(wrapper.querySelectorAll('.mermaid svg'))) {
+    for (let svg of Array.from(wrapper.querySelectorAll<SVGSVGElement>('.mermaid svg'))) {
         // Insert the CSS variables as a CSS string (even if the user doesn't want CSS injected; Mermaid diagrams look terrible otherwise)
         // TODO: it injects light theme CSS, do we want this?
         let style: HTMLStyleElement = svg.querySelector('style') || svg.appendChild(document.createElement('style'));

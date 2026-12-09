@@ -115,19 +115,24 @@ export function pendingInFolder(app: App, folder: TFolder): TFile[] {
 
 // ── Modals ────────────────────────────────────────────────────────────────────
 
-export class GroupSuggestModal extends FuzzySuggestModal<{ label: string; count: number }> {
+export interface BatchScope {
+    label: string;
+    files: () => TFile[];
+}
+
+export class BatchScopeModal extends FuzzySuggestModal<BatchScope> {
     constructor(
         app: App,
-        private items: Array<{ label: string; count: number }>,
+        private scopes: BatchScope[],
         placeholder: string,
-        private onChoose: (label: string) => void
+        private onChoose: (scope: BatchScope) => void
     ) {
         super(app);
         this.setPlaceholder(placeholder);
     }
-    getItems() { return this.items; }
-    getItemText(item: { label: string; count: number }) { return `${item.label} (${item.count})`; }
-    onChooseItem(item: { label: string; count: number }) { this.onChoose(item.label); }
+    getItems() { return this.scopes; }
+    getItemText(scope: BatchScope) { return scope.label; }
+    onChooseItem(scope: BatchScope) { this.onChoose(scope); }
 }
 
 export class ConfirmBatchModal extends Modal {
@@ -135,8 +140,7 @@ export class ConfirmBatchModal extends Modal {
         app: App,
         private heading: string,
         private files: TFile[],
-        private actionLabel: string,
-        private onConfirm: () => void
+        private onRun: (stageOnly: boolean) => void
     ) {
         super(app);
     }
@@ -158,9 +162,13 @@ export class ConfirmBatchModal extends Modal {
 
         new Setting(contentEl)
             .addButton(b => b.setButtonText('Cancel').onClick(() => this.close()))
-            .addButton(b => b.setButtonText(this.actionLabel).setCta().onClick(() => {
+            .addButton(b => b.setButtonText('Publish (commit + push)').onClick(() => {
                 this.close();
-                this.onConfirm();
+                this.onRun(false);
+            }))
+            .addButton(b => b.setButtonText('Stage').setCta().onClick(() => {
+                this.close();
+                this.onRun(true);
             }));
     }
 

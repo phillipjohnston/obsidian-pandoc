@@ -22,7 +22,7 @@ import { PandocPluginSettings, DEFAULT_SETTINGS, replaceFileExtension, Publicati
 import { publishNote, publishBatch, copyNoteToClipboard, BatchResult } from './publisher';
 import {
     NoteFilter, GroupKey, selectNotes, tally, gitModifiedNotes, pendingInFolder, isPublishable,
-    GroupSuggestModal, ConfirmBatchModal,
+    BatchScope, BatchScopeModal, ConfirmBatchModal,
 } from './selection';
 export default class PandocPlugin extends Plugin {
     settings: PandocPluginSettings;
@@ -127,51 +127,46 @@ export default class PandocPlugin extends Plugin {
     // ── Batch stage/publish ──────────────────────────────────────────────────
 
     registerBatchCommands() {
-        const groupLabels: Record<GroupKey, string> = { repo: 'repo', project: 'project', folder: 'folder' };
-
         for (const profile of this.settings.publication.profiles) {
             this.addCommand({
-                id: 'pandoc-stage-pending-all-' + profile.id,
-                name: `Stage all pending notes for ${profile.name}`,
-                callback: () => this.confirmAndRunBatch(
-                    selectNotes(this.app, { pendingOnly: true }), profile, true, 'Stage all pending notes'),
-            });
-
-            for (const key of ['repo', 'project', 'folder'] as GroupKey[]) {
-                this.addCommand({
-                    id: `pandoc-stage-pending-by-${key}-${profile.id}`,
-                    name: `Stage pending notes for ${profile.name} by ${groupLabels[key]}…`,
-                    callback: () => this.chooseGroupAndStage(key, profile),
-                });
-            }
-
-            this.addCommand({
-                id: 'pandoc-stage-git-modified-' + profile.id,
-                name: `Stage git-modified notes for ${profile.name}`,
-                callback: async () => {
-                    try {
-                        const files = await gitModifiedNotes(this.app);
-                        this.confirmAndRunBatch(files, profile, true, 'Stage notes modified in the vault git tree');
-                    } catch (e) {
-                        new Notice('Could not read vault git status: ' + e.toString(), 15000);
-                        console.error(e);
-                    }
-                },
+                id: 'pandoc-batch-' + profile.id,
+                name: `Stage or publish notes for ${profile.name}…`,
+                callback: () => this.openBatchPicker(profile),
             });
         }
     }
 
-    chooseGroupAndStage(key: GroupKey, profile: PublicationProfile) {
+    /**
+     * One picker over every batch scope: all pending, git-modified, and each
+     * repo / project / folder with pending notes. Type to narrow
+     * (e.g. "repo ea", "project security").
+     */
+    async openBatchPicker(profile: PublicationProfile) {
         const pending = selectNotes(this.app, { pendingOnly: true });
-        if (!pending.length) {
-            new Notice('No notes are pending a published update.');
+        let modified: TFile[] = [];
+        try {
+            modified = await gitModifiedNotes(this.app);
+        } catch (e) {
+            console.warn('Pandoc plugin: could not read vault git status:', e);
+        }
+
+        const scopes: BatchScope[] = [];
+        if (pending.length) scopes.push({ label: 'All pending', files: () => pending });
+        if (modified.length) scopes.push({ label: 'Git-modified (ignores pending flag)', files: () => modified });
+        for (const key of ['repo', 'project', 'folder'] as GroupKey[]) {
+            for (const { label, count } of tally(this.app, pending, key)) {
+                scopes.push({
+                    label: `${key[0].toUpperCase() + key.slice(1)}: ${label} (${count})`,
+                    files: () => selectNotes(this.app, { pendingOnly: true, [key]: label }),
+                });
+            }
+        }
+        if (!scopes.length) {
+            new Notice('No pending or git-modified publishable notes.');
             return;
         }
-        new GroupSuggestModal(this.app, tally(this.app, pending, key), `Stage pending notes by ${key}…`, label => {
-            const filter: NoteFilter = { pendingOnly: true, [key]: label };
-            this.confirmAndRunBatch(selectNotes(this.app, filter), profile, true,
-                `Stage pending notes (${key}: ${label})`);
-        }).open();
+        new BatchScopeModal(this.app, scopes, `Stage or publish for ${profile.name}…`,
+            scope => this.confirmAndRunBatch(scope.files(), profile, scope.label)).open();
     }
 
     registerFileMenus() {
@@ -186,18 +181,18 @@ export default class PandocPlugin extends Plugin {
                     const pending = pendingInFolder(this.app, file);
                     if (!pending.length) continue;
                     menu.addItem(item => item
-                        .setTitle(`Stage ${pending.length} pending note(s) for ${profile.name}`)
+                        .setTitle(`Stage or publish ${pending.length} pending note(s) for ${profile.name}…`)
                         .setIcon('upload')
-                        .onClick(() => this.confirmAndRunBatch(pending, profile, true,
-                            `Stage pending notes in ${file.path || 'vault'}`)));
+                        .onClick(() => this.confirmAndRunBatch(pending, profile,
+                            `Pending notes in ${file.path || 'vault'}`)));
                 }
             }
         }));
 
-        // Multi-selection in the file explorer. Not in this version of the API
-        // typings, so register it untyped. Selected notes are staged regardless
-        // of the pending flag; selected folders contribute their pending notes.
-        this.registerEvent((this.app.workspace as any).on('files-menu', (menu: Menu, files: TAbstractFile[]) => {
+        // Multi-selection in the file explorer. Selected notes are included
+        // regardless of the pending flag; selected folders contribute their
+        // pending notes.
+        this.registerEvent(this.app.workspace.on('files-menu', (menu: Menu, files: TAbstractFile[]) => {
             const selected = new Set<TFile>();
             for (const f of files) {
                 if (f instanceof TFile && f.extension === 'md' && isPublishable(this.app, f)) selected.add(f);
@@ -207,13 +202,9 @@ export default class PandocPlugin extends Plugin {
             const list = [...selected].sort((a, b) => a.path.localeCompare(b.path));
             for (const profile of this.settings.publication.profiles) {
                 menu.addItem(item => item
-                    .setTitle(`Stage ${list.length} note(s) for ${profile.name}`)
+                    .setTitle(`Stage or publish ${list.length} note(s) for ${profile.name}…`)
                     .setIcon('upload')
-                    .onClick(() => this.confirmAndRunBatch(list, profile, true, 'Stage selected notes')));
-                menu.addItem(item => item
-                    .setTitle(`Publish ${list.length} note(s) to ${profile.name}`)
-                    .setIcon('upload-cloud')
-                    .onClick(() => this.confirmAndRunBatch(list, profile, false, 'Publish selected notes')));
+                    .onClick(() => this.confirmAndRunBatch(list, profile, 'Selected notes')));
             }
         }));
     }
@@ -277,13 +268,13 @@ export default class PandocPlugin extends Plugin {
         return selectNotes(this.app, filter);
     }
 
-    confirmAndRunBatch(files: TFile[], profile: PublicationProfile, stageOnly: boolean, heading: string) {
+    confirmAndRunBatch(files: TFile[], profile: PublicationProfile, heading: string) {
         if (!files.length) {
             new Notice('No matching notes.');
             return;
         }
-        new ConfirmBatchModal(this.app, heading, files, stageOnly ? 'Stage' : 'Publish',
-            () => this.runBatch(files, profile, stageOnly)).open();
+        new ConfirmBatchModal(this.app, `${heading} → ${profile.name}`, files,
+            stageOnly => this.runBatch(files, profile, stageOnly)).open();
     }
 
     async runBatch(files: TFile[], profile: PublicationProfile, stageOnly: boolean): Promise<BatchResult | undefined> {

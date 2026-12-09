@@ -471,12 +471,5 @@ async function markSourcePublished(plugin: PandocPlugin, file: TFile): Promise<v
 
     // Re-read at write time (vault.process is atomic) so a batch never writes
     // back a stale copy of a note that changed while it was running.
-    const vault = plugin.app.vault as any;
-    if (typeof vault.process === 'function') {
-        await vault.process(file, update);
-    } else {
-        const markdown = await plugin.app.vault.read(file);
-        const updated = update(markdown);
-        if (updated !== markdown) await plugin.app.vault.modify(file, updated);
-    }
+    await plugin.app.vault.process(file, update);
 }
